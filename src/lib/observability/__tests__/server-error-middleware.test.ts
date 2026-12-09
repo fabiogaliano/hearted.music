@@ -1,7 +1,10 @@
 import { redirect } from "@tanstack/react-router";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { reportAndThrow } from "@/lib/server/unwrap-or-throw";
-import { serverFnErrorMiddleware } from "../server-error-middleware";
+import {
+	requestErrorMiddleware,
+	serverFnErrorMiddleware,
+} from "../server-error-middleware";
 
 const { mockCaptureException } = vi.hoisted(() => ({
 	mockCaptureException: vi.fn(),
@@ -24,6 +27,16 @@ const serverFnMeta = {
 	name: "getBillingState",
 	filename: "src/lib/server/billing.functions.ts",
 };
+
+type RequestHandler = (args: {
+	next: () => Promise<unknown>;
+	pathname: string;
+	handlerType: string;
+	request: Request;
+}) => Promise<unknown>;
+
+const runRequest = requestErrorMiddleware.options
+	.server as unknown as RequestHandler;
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -75,5 +88,46 @@ describe("serverFnErrorMiddleware", () => {
 			runServer({ next: () => Promise.reject(thrown), serverFnMeta }),
 		).rejects.toBe(thrown);
 		expect(mockCaptureException).not.toHaveBeenCalled();
+	});
+});
+
+describe("requestErrorMiddleware", () => {
+	it("does not report a visitor closing the connection mid-request (HEARTED-MUSIC-22)", async () => {
+		const controller = new AbortController();
+		const request = new Request("https://hearted.music/", {
+			signal: controller.signal,
+		});
+		controller.abort(
+			new DOMException("The connection was closed.", "AbortError"),
+		);
+
+		await expect(
+			runRequest({
+				next: () => Promise.reject(request.signal.reason),
+				pathname: "/",
+				handlerType: "router",
+				request,
+			}),
+		).rejects.toBe(request.signal.reason);
+		expect(mockCaptureException).not.toHaveBeenCalled();
+	});
+
+	it("still reports a server failure on a request the visitor also abandoned", async () => {
+		const controller = new AbortController();
+		const request = new Request("https://hearted.music/", {
+			signal: controller.signal,
+		});
+		controller.abort();
+		const failure = new Error("db down");
+
+		await expect(
+			runRequest({
+				next: () => Promise.reject(failure),
+				pathname: "/",
+				handlerType: "router",
+				request,
+			}),
+		).rejects.toBe(failure);
+		expect(mockCaptureException).toHaveBeenCalledTimes(1);
 	});
 });

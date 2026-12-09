@@ -1,6 +1,7 @@
 import { captureException } from "@sentry/core";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { shutdownServerPostHog } from "@/lib/observability/posthog-server";
+import { isClientAbort } from "@/lib/observability/server-error-middleware";
 import { drainAfterResponseWork } from "@/lib/platform/process/after-response";
 
 // Exported for src/serve.ts, which runs outside the bundle and so can't reach
@@ -12,7 +13,9 @@ export default createServerEntry({
 		try {
 			return await handler.fetch(request);
 		} catch (err) {
-			captureException(err, { tags: { source: "server-entry" } });
+			if (!isClientAbort(request, err)) {
+				captureException(err, { tags: { source: "server-entry" } });
+			}
 			throw err;
 		}
 	},

@@ -11,6 +11,12 @@ function shouldCapture(error: unknown): boolean {
 	return !isRedirect(error) && !isNotFound(error) && !wasCaptured(error);
 }
 
+// A visitor who drops the connection mid-request makes Start rethrow the
+// request's abort reason. That is the client leaving, not a server failure.
+export function isClientAbort(request: Request, error: unknown): boolean {
+	return request.signal.aborted && error === request.signal.reason;
+}
+
 // Start serialises a throwing server fn into its response, so the error never
 // reaches the request layer or the server entry; only function middleware sees
 // it. Kept separate from the request middleware below because Start skips a
@@ -34,11 +40,11 @@ export const serverFnErrorMiddleware = createMiddleware({
 });
 
 export const requestErrorMiddleware = createMiddleware().server(
-	async ({ next, pathname, handlerType }) => {
+	async ({ next, pathname, handlerType, request }) => {
 		try {
 			return await next();
 		} catch (error) {
-			if (shouldCapture(error)) {
+			if (shouldCapture(error) && !isClientAbort(request, error)) {
 				captureServerError(error, {
 					area: "request",
 					operation: handlerType,
