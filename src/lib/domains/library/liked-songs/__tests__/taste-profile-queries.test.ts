@@ -5,7 +5,13 @@ import type { ReleaseYearAggregate } from "../filter-options-queries";
 const mockRpc = vi.fn();
 
 vi.mock("@/lib/data/client", () => ({
-	createAdminSupabaseClient: vi.fn(() => ({ rpc: mockRpc })),
+	createAdminSupabaseClient: vi.fn(() => ({
+		// Mirrors the builder: awaitable as-is, or after a chained .limit().
+		rpc: (...args: unknown[]) => {
+			const response = mockRpc(...args);
+			return Object.assign(response, { limit: () => response });
+		},
+	})),
 }));
 
 const {

@@ -29,6 +29,27 @@ describe("guardRowCap", () => {
 		expect(captureServerError).toHaveBeenCalledOnce();
 	});
 
+	it("regression: an RPC that declares its limit on the URL may return a full max_rows page (HEARTED-MUSIC-20: the artist browse list came back empty)", async () => {
+		captureServerError.mockClear();
+		const guarded = guardRowCap(
+			vi.fn(
+				async () =>
+					new Response("[]", {
+						status: 200,
+						headers: { "Content-Range": "0-999/*" },
+					}),
+			),
+		);
+
+		const response = await guarded(
+			"http://127.0.0.1:54321/rest/v1/rpc/get_account_top_artists?limit=1000",
+			{ method: "POST" },
+		);
+
+		expect(response.status).toBe(200);
+		expect(captureServerError).not.toHaveBeenCalled();
+	});
+
 	it("pages at the max_rows set in supabase/config.toml", () => {
 		const config = readFileSync(
 			join(process.cwd(), "supabase/config.toml"),

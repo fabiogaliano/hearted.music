@@ -22,9 +22,13 @@ function makeSupabase(options: {
 	provenance?: Provenance;
 	rpcError?: { code: string; message: string };
 }) {
-	const rpc = vi.fn().mockResolvedValue({
-		data: null,
-		error: options.rpcError ?? null,
+	// Mirrors the builder: awaitable as-is, or after a chained .limit().
+	const rpc = vi.fn(() => {
+		const response = Promise.resolve({
+			data: null,
+			error: options.rpcError ?? null,
+		});
+		return Object.assign(response, { limit: () => response });
 	});
 	const single = vi
 		.fn()

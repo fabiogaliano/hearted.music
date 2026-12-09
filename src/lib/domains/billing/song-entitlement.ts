@@ -57,11 +57,16 @@ async function activateUnlimitedSongs(
 
 	// Activates every analyzed liked song, not just this batch, so songs that
 	// were analyzed before the subscription started are covered too.
-	const { error } = await supabase.rpc("activate_unlimited_songs", {
-		p_account_id: accountId,
-		p_granted_stripe_subscription_id: provenance.stripeSubscriptionId,
-		p_granted_subscription_period_end: provenance.subscriptionPeriodEnd,
-	});
+	// The RPC returns one row per unlocked song and nothing here reads them.
+	// Left unbounded, an account with 1000+ analyzed songs fills max_rows and
+	// the row-cap guard fails the call after the unlocks are already written.
+	const { error } = await supabase
+		.rpc("activate_unlimited_songs", {
+			p_account_id: accountId,
+			p_granted_stripe_subscription_id: provenance.stripeSubscriptionId,
+			p_granted_subscription_period_end: provenance.subscriptionPeriodEnd,
+		})
+		.limit(1);
 	if (error) {
 		return Result.err(
 			new DatabaseError({

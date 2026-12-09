@@ -85,10 +85,14 @@ export async function getTopArtists(
 ): Promise<Result<TasteTopArtist[], DbError>> {
 	const supabase = createAdminSupabaseClient();
 
-	const { data, error } = await supabase.rpc("get_account_top_artists", {
-		p_account_id: accountId,
-		p_limit: limit,
-	});
+	// The URL limit repeats p_limit so the row-cap guard can tell a full page
+	// from a result PostgREST cut at max_rows; it can't see the RPC body.
+	const { data, error } = await supabase
+		.rpc("get_account_top_artists", {
+			p_account_id: accountId,
+			p_limit: limit,
+		})
+		.limit(limit);
 
 	if (error) {
 		return Result.err(
