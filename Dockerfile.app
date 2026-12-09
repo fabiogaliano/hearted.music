@@ -44,6 +44,7 @@ RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl \
   && rm -rf /var/lib/apt/lists/*
 
+COPY --from=dopplerhq/cli:3 /bin/doppler /usr/local/bin/doppler
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY --from=build /app/dist ./dist
@@ -68,5 +69,9 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --start-interval=1s --retries=3 \
   CMD curl -sf "http://127.0.0.1:${PORT:-3000}/health" > /dev/null || exit 1
 
+# Secrets present in Doppler (config `prd`) override the Coolify env; everything
+# else still comes from Coolify. Without DOPPLER_TOKEN the container starts on
+# the Coolify env alone, so CI's env-less smoke run and local runs keep working.
+ENTRYPOINT ["/bin/sh", "-c", "if [ -n \"$DOPPLER_TOKEN\" ]; then exec doppler run -- \"$@\"; else exec \"$@\"; fi", "--"]
 # No `run` subcommand: `bun --preload X run Y` drops Y; run the file directly.
 CMD ["bun", "--preload", "./src/instrument.ts", "src/serve.ts"]

@@ -28,6 +28,7 @@ RUN apt-get update \
   && ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp \
   && rm -rf /var/lib/apt/lists/*
 
+COPY --from=dopplerhq/cli:3 /bin/doppler /usr/local/bin/doppler
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src/ ./src/
@@ -48,5 +49,9 @@ EXPOSE 3002
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["bun", "-e", "fetch(`http://127.0.0.1:${process.env.WORKER_HEALTH_PORT ?? '3002'}/health`).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 
+# Secrets present in Doppler (config `prd`) override the Coolify env; everything
+# else still comes from Coolify. Without DOPPLER_TOKEN the container starts on
+# the Coolify env alone, so CI's env-less smoke run and local runs keep working.
+ENTRYPOINT ["/bin/sh", "-c", "if [ -n \"$DOPPLER_TOKEN\" ]; then exec doppler run -- \"$@\"; else exec \"$@\"; fi", "--"]
 # No `run` subcommand: `bun --preload X run Y` drops Y; run the file directly.
 CMD ["bun", "--preload", "./src/worker/instrument.ts", "src/worker/index.ts"]

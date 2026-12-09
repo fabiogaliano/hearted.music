@@ -57,6 +57,12 @@ Coolify (project `hearted.music`, environment `production`):
   `NODE_ENV`, `PORT` and `APP_RELEASE` come from the image; `VITE_*` values are baked at build
   time and have no effect in Coolify.
 - The worker container also has `ML_PROVIDER=deepinfra` (it refuses to start without it).
+- Doppler overlay: both images start through `doppler run` when `DOPPLER_TOKEN` (a service token
+  for Doppler project `hearted`, config `prd`) is set in Coolify. A secret present in Doppler wins
+  over the Coolify value of the same name; anything Doppler lacks still comes from Coolify. The
+  Vertex credentials (`GOOGLE_APPLICATION_CREDENTIALS_JSON`, `GOOGLE_VERTEX_PROJECT`,
+  `GOOGLE_VERTEX_LOCATION`) live only in Doppler. Without the token the container runs on the
+  Coolify env alone.
 
 Origin lock (instead of a host firewall): `/data/coolify/proxy/dynamic/cloudflare-only.yaml`
 defines a Traefik `ipAllowList` middleware with the Cloudflare edge ranges
