@@ -20,7 +20,7 @@ export interface RecordLlmUsageInput {
 	/** Call site, e.g. 'song-analysis' | 'song-rewrite' | 'playlist-analysis' | 'annotation-distillation'. */
 	functionId: string;
 	provider: string;
-	/** Bare model id, e.g. 'gemini-2.5-flash'. */
+	/** Bare model id, e.g. 'gemini-3.5-flash-lite'. */
 	model: string;
 	/** Exactly one of these identifies the entity; the rest stay null. */
 	accountId?: string | null;

@@ -11,7 +11,7 @@ vi.mock("ai", async (importOriginal: <T>() => Promise<T>) => {
 	return { ...actual, generateText: vi.fn() };
 });
 
-// A google (AI-Studio) service defaults to gemini-2.5-flash, which the price
+// A google (AI-Studio) service defaults to gemini-3.5-flash-lite, which the price
 // snapshot covers — so costUsd is a real number, not null.
 const svc = new LlmService({ provider: "google", apiKey: "test" });
 
@@ -43,8 +43,8 @@ describe("generateText usage + cost enrichment", () => {
 		if (!Result.isOk(res)) return;
 
 		expect(res.value.provider).toBe("google");
-		expect(res.value.modelId).toBe("gemini-2.5-flash");
-		expect(res.value.model).toBe("google:gemini-2.5-flash");
+		expect(res.value.modelId).toBe("gemini-3.5-flash-lite");
+		expect(res.value.model).toBe("google:gemini-3.5-flash-lite");
 		expect(res.value.tokens).toEqual({
 			prompt: 1000,
 			completion: 500,
@@ -97,7 +97,7 @@ describe("generateObject usage + cost enrichment", () => {
 		if (!Result.isOk(res)) throw new Error("expected ok");
 		expect(res.value.output).toEqual({ ok: true });
 		expect(res.value.provider).toBe("google");
-		expect(res.value.modelId).toBe("gemini-2.5-flash");
+		expect(res.value.modelId).toBe("gemini-3.5-flash-lite");
 		expect(res.value.costUsd).toBeCloseTo(EXPECTED_COST, 12);
 	});
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { computeCostUsd, getModelPrice } from "./pricing";
 
-const FLASH = "gemini-2.5-flash";
-const FLASH_LITE = "gemini-2.5-flash-lite";
+const FLASH = "gemini-3.5-flash-lite";
+const FLASH_LITE = "gemini-3.1-flash-lite";
 const VERTEX = "google-vertex";
 
 describe("getModelPrice", () => {
-	it("returns Vertex rates for gemini-2.5-flash", () => {
+	it("returns Vertex rates for gemini-3.5-flash-lite", () => {
 		expect(getModelPrice(VERTEX, FLASH)).toEqual({
 			inputPerToken: 3e-7,
 			cacheReadPerToken: 3e-8,
@@ -14,18 +14,18 @@ describe("getModelPrice", () => {
 		});
 	});
 
-	it("returns Vertex rates for gemini-2.5-flash-lite", () => {
+	it("returns Vertex rates for gemini-3.1-flash-lite", () => {
 		expect(getModelPrice(VERTEX, FLASH_LITE)).toEqual({
-			inputPerToken: 1e-7,
-			cacheReadPerToken: 1e-8,
-			outputPerToken: 4e-7,
+			inputPerToken: 2.5e-7,
+			cacheReadPerToken: 2.5e-8,
+			outputPerToken: 1.5e-6,
 		});
 	});
 
 	it("normalizes a combined provider:model id to the bare key", () => {
-		expect(getModelPrice(VERTEX, "google-vertex:gemini-2.5-flash")).toEqual(
-			getModelPrice(VERTEX, FLASH),
-		);
+		expect(
+			getModelPrice(VERTEX, "google-vertex:gemini-3.5-flash-lite"),
+		).toEqual(getModelPrice(VERTEX, FLASH));
 	});
 
 	it("returns null for an unknown model", () => {
@@ -61,7 +61,7 @@ describe("computeCostUsd", () => {
 			VERTEX,
 			FLASH_LITE,
 		);
-		expect(cost).toBeCloseTo(1000 * 1e-7 + 500 * 4e-7, 12);
+		expect(cost).toBeCloseTo(1000 * 2.5e-7 + 500 * 1.5e-6, 12);
 	});
 
 	it("returns null (not 0) for an unpriced model", () => {

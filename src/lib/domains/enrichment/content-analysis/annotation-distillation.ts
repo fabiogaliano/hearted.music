@@ -28,11 +28,11 @@ import { recordLlmUsage } from "./llm-usage-queries";
 import { distillAnnotationPrompt } from "./prompts/distill";
 
 // Bump to invalidate the cache when the prompt or model below changes.
-const DISTILLER_VERSION = "v2";
+const DISTILLER_VERSION = "v3";
 const DISTILLER_PROVIDER = "google-vertex" as const;
-// Flash-Lite: most faithful budget extractor on the hallucination leaderboard, and the
-// task is faithful extraction, not generation. One-time/cached so cost is negligible.
-const DISTILLER_MODEL = "gemini-2.5-flash-lite";
+// Cheapest Flash-Lite tier: the task is faithful extraction, not generation, and the
+// result is cached so cost is negligible.
+const DISTILLER_MODEL = "gemini-3.1-flash-lite";
 const DISTILL_MAX_OUTPUT_TOKENS = 256;
 
 interface UniqueAnnotation {

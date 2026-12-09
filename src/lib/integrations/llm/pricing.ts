@@ -23,18 +23,18 @@ export interface ModelPrice {
 
 // Last-resort prices for our two Gemini models, so a key miss in the generated
 // snapshot still yields a real cost instead of silently nulling. Mirrors the
-// 2026-06 Vertex on-demand rates; the generated snapshot is the source of truth
+// 2026-12 Vertex on-demand rates; the generated snapshot is the source of truth
 // and should match these.
 const FALLBACK_PRICES: Record<string, ModelPrice> = {
-	"gemini-2.5-flash": {
+	"gemini-3.5-flash-lite": {
 		inputPerToken: 3e-7,
 		cacheReadPerToken: 3e-8,
 		outputPerToken: 2.5e-6,
 	},
-	"gemini-2.5-flash-lite": {
-		inputPerToken: 1e-7,
-		cacheReadPerToken: 1e-8,
-		outputPerToken: 4e-7,
+	"gemini-3.1-flash-lite": {
+		inputPerToken: 2.5e-7,
+		cacheReadPerToken: 2.5e-8,
+		outputPerToken: 1.5e-6,
 	},
 };
 
@@ -47,8 +47,8 @@ type PinnedEntry = {
 const PINNED_MODELS = prices.models as Record<string, PinnedEntry>;
 
 /**
- * Strips any provider routing prefix/suffix so a combined id ("google-vertex:gemini-2.5-flash"
- * or "vertex_ai/gemini-2.5-flash") collapses to the bare model id the snapshot is keyed by.
+ * Strips any provider routing prefix/suffix so a combined id ("google-vertex:gemini-3.5-flash-lite"
+ * or "vertex_ai/gemini-3.5-flash-lite") collapses to the bare model id the snapshot is keyed by.
  */
 function normalizeModel(model: string): string {
 	const afterColon = model.includes(":")

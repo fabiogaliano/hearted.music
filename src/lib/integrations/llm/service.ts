@@ -91,7 +91,7 @@ const TextGenerationResultSchema = z.object({
 	text: z.string(),
 	/** Combined "provider:model" id — kept for the song_analysis.model column. */
 	model: z.string(),
-	/** Bare model id, e.g. "gemini-2.5-flash" — what the ledger and pricing key on. */
+	/** Bare model id, e.g. "gemini-3.5-flash-lite" — what the ledger and pricing key on. */
 	modelId: z.string(),
 	provider: LlmProviderNameSchema,
 	tokens: TokenUsageSchema.optional(),
@@ -116,8 +116,8 @@ interface ObjectGenerationResult<T> {
 
 /** Default models per provider */
 const DEFAULT_MODELS: Record<LlmProviderName, string> = {
-	google: "gemini-2.5-flash",
-	"google-vertex": "gemini-2.5-flash",
+	google: "gemini-3.5-flash-lite",
+	"google-vertex": "gemini-3.5-flash-lite",
 	anthropic: "claude-sonnet-4-20250514",
 	openai: "gpt-4o-mini",
 };

@@ -61,8 +61,8 @@ function distillsByKeyword() {
 	generateText.mockImplementation(async (prompt: string) =>
 		Result.ok({
 			text: prompt.includes("ONE") ? "facts one" : "facts two",
-			model: "google-vertex:gemini-2.5-flash-lite",
-			modelId: "gemini-2.5-flash-lite",
+			model: "google-vertex:gemini-3.1-flash-lite",
+			modelId: "gemini-3.1-flash-lite",
 			provider: "google-vertex",
 			tokens: {
 				prompt: 50,
@@ -98,7 +98,7 @@ describe("ensureAnnotationDistillations", () => {
 		expect(vi.mocked(upsertAnnotationDistillations)).toHaveBeenCalledTimes(1);
 		const rows = vi.mocked(upsertAnnotationDistillations).mock.calls[0][0];
 		expect(rows).toHaveLength(2);
-		expect(rows.every((r) => r.distiller_version === "v2")).toBe(true);
+		expect(rows.every((r) => r.distiller_version === "v3")).toBe(true);
 
 		// One ledger row per freshly distilled annotation, keyed by content_hash (not song),
 		// using the bare model id — two distinct hashes for the two distinct texts.
@@ -108,7 +108,7 @@ describe("ensureAnnotationDistillations", () => {
 			usageCalls.every(
 				(u) =>
 					u.functionId === "annotation-distillation" &&
-					u.model === "gemini-2.5-flash-lite" &&
+					u.model === "gemini-3.1-flash-lite" &&
 					typeof u.contentHash === "string" &&
 					u.contentHash.length > 0,
 			),
