@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { env } from "@/env";
 import type { Database } from "./database.types";
+import { sendHeadAsEmptyGet } from "./head-as-get";
 import { guardRowCap } from "./row-cap-guard";
 
 /**
@@ -37,7 +38,7 @@ function guardAdminRequestUrlLength(
 // the option in) keeps createClient's options-object type — and therefore
 // AdminSupabaseClient's inferred generics — identical in prod.
 const adminFetch = guardRowCap(
-	isDevOrTest ? guardAdminRequestUrlLength : fetch,
+	sendHeadAsEmptyGet(isDevOrTest ? guardAdminRequestUrlLength : fetch),
 );
 
 function buildAdminSupabaseClient() {
