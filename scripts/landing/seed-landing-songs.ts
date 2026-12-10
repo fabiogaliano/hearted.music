@@ -25,7 +25,7 @@ import {
 	type TrackInfo,
 } from "@/lib/domains/enrichment/audio-features/service";
 import { createReccoBeatsService } from "@/lib/integrations/reccobeats/service";
-import { createGenreEnrichmentService } from "@/lib/domains/enrichment/genre-tagging/service";
+import { tagGenres } from "@/lib/domains/enrichment/genre-tagging/service";
 import { SongAnalysisService } from "@/lib/domains/enrichment/content-analysis/song-analysis";
 import { LlmService } from "@/lib/integrations/llm/service";
 import { EmbeddingService } from "@/lib/domains/enrichment/embeddings/service";
@@ -78,7 +78,6 @@ async function main() {
 	// --- Check env ---
 	console.log("Environment:");
 	const geminiKey = checkEnvKey("GEMINI_API_KEY", true);
-	checkEnvKey("LASTFM_API_KEY", false);
 	checkEnvKey("DEEPINFRA_API_KEY", false);
 	console.log();
 
@@ -134,23 +133,15 @@ async function main() {
 	console.log(`  ✓ ${audioMap.size}/${songs.length} songs have audio features\n`);
 
 	// -------------------------------------------------------------------------
-	// Stage 2: Genre tagging (Last.fm)
+	// Stage 2: Genre tagging (MusicBrainz)
 	// -------------------------------------------------------------------------
-	console.log("── Stage 2: Genre tagging (Last.fm) ──");
+	console.log("── Stage 2: Genre tagging (MusicBrainz) ──");
 
-	const genreService = createGenreEnrichmentService();
-	const genreInputs = songs.map((s) => ({
-		songId: s.id,
-		artist: s.artists[0] ?? "Unknown",
-		trackName: s.name,
-		album: s.album_name ?? undefined,
-	}));
-
-	const genreResult = await genreService.enrichBatch(genreInputs);
+	const genreResult = await tagGenres(songs.map((s) => s.id));
 	if (Result.isOk(genreResult)) {
 		const g = genreResult.value.stats;
 		console.log(
-			`  ✓ cached=${g.cached} fetched=${g.fetched} notFound=${g.notFound} failed=${g.failed}\n`,
+			`  ✓ cached=${g.cached} tagged=${g.tagged} notFound=${g.notFound}\n`,
 		);
 	} else {
 		console.log(`  ⚠ Genre tagging failed: ${genreResult.error.message}\n`);

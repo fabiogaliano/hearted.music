@@ -1,23 +1,15 @@
 import { Result } from "better-result";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type {
-	GenreBatchResult,
-	GenreEnrichmentService,
-} from "@/lib/domains/enrichment/genre-tagging/service";
+import type { GenreBatchResult } from "@/lib/domains/enrichment/genre-tagging/service";
 import type { Song } from "@/lib/domains/library/songs/queries";
 import type { PipelineBatch } from "../batch";
 import { FAILURE_CODES } from "../failure-policy";
 import type { EnrichmentContext } from "../types";
 
-const mockEnrichBatch = vi.fn();
+const mockTagGenres = vi.fn();
 
 vi.mock("@/lib/domains/enrichment/genre-tagging/service", () => ({
-	createGenreEnrichmentService: (): Pick<
-		GenreEnrichmentService,
-		"enrichBatch"
-	> => ({
-		enrichBatch: (...args: unknown[]) => mockEnrichBatch(...args),
-	}),
+	tagGenres: (...args: unknown[]) => mockTagGenres(...args),
 }));
 
 vi.mock("@/lib/platform/jobs/item-failures", () => ({
@@ -81,45 +73,25 @@ function makeCtx(): EnrichmentContext {
 function makeBatchResult(overrides: {
 	resultIds?: string[];
 	notFound?: string[];
-	unavailable?: string[];
-	errors?: Array<[string, string]>;
 }): GenreBatchResult {
 	const resultIds = overrides.resultIds ?? [];
 	const notFound = new Set(overrides.notFound ?? []);
-	const unavailable = new Set(overrides.unavailable ?? []);
-	const errors = new Map(overrides.errors ?? []);
-
-	const results = new Map(
-		resultIds.map((id) => [
-			id,
-			{
-				songId: id,
-				genres: ["rock"],
-				sourceLevel: "track" as const,
-				fromCache: false,
-			},
-		]),
-	);
 
 	return {
-		results,
+		genres: new Map(resultIds.map((id) => [id, ["rock"]])),
 		notFound,
-		unavailable,
-		errors,
 		stats: {
-			total: resultIds.length + notFound.size + unavailable.size + errors.size,
+			total: resultIds.length + notFound.size,
 			cached: 0,
-			fetched: resultIds.length,
+			tagged: resultIds.length,
 			notFound: notFound.size,
-			unavailable: unavailable.size,
-			failed: errors.size + notFound.size + unavailable.size,
 		},
 	};
 }
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	mockEnrichBatch.mockResolvedValue(Result.ok(makeBatchResult({})));
+	mockTagGenres.mockResolvedValue(Result.ok(makeBatchResult({})));
 });
 
 describe("runGenreTagging → StageOutcome", () => {
@@ -133,7 +105,7 @@ describe("runGenreTagging → StageOutcome", () => {
 	});
 
 	it("returns attempted with succeededSongIds for fetched genres", async () => {
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.ok(makeBatchResult({ resultIds: ["s1", "s2"] })),
 		);
 
@@ -147,31 +119,11 @@ describe("runGenreTagging → StageOutcome", () => {
 	});
 
 	it("returns attempted with succeededSongIds for cached genres (from service cache)", async () => {
-		const results = new Map([
-			[
-				"s1",
-				{
-					songId: "s1",
-					genres: ["rock"],
-					sourceLevel: "album" as const,
-					fromCache: true,
-				},
-			],
-		]);
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.ok({
-				results,
+				genres: new Map([["s1", ["rock"]]]),
 				notFound: new Set(),
-				unavailable: new Set(),
-				errors: new Map(),
-				stats: {
-					total: 1,
-					cached: 1,
-					fetched: 0,
-					notFound: 0,
-					unavailable: 0,
-					failed: 0,
-				},
+				stats: { total: 1, cached: 1, tagged: 0, notFound: 0 },
 			}),
 		);
 
@@ -183,32 +135,8 @@ describe("runGenreTagging → StageOutcome", () => {
 		expect(outcome.failures).toEqual([]);
 	});
 
-	it("converts provider unavailable to PROVIDER_UNAVAILABLE StageFailure descriptors", async () => {
-		mockEnrichBatch.mockResolvedValue(
-			Result.ok(makeBatchResult({ unavailable: ["s1", "s2"] })),
-		);
-
-		const outcome = await runGenreTagging(makeCtx(), makeBatch(["s1", "s2"]));
-
-		expect(outcome.kind).toBe("attempted");
-		if (outcome.kind !== "attempted") throw new Error("unreachable");
-		expect(outcome.succeededSongIds).toEqual([]);
-		expect(outcome.failures).toEqual([
-			{
-				songId: "s1",
-				failureCode: FAILURE_CODES.PROVIDER_UNAVAILABLE,
-				message: "Genre provider not configured",
-			},
-			{
-				songId: "s2",
-				failureCode: FAILURE_CODES.PROVIDER_UNAVAILABLE,
-				message: "Genre provider not configured",
-			},
-		]);
-	});
-
 	it("converts source not found to SOURCE_NOT_FOUND StageFailure descriptors", async () => {
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.ok(makeBatchResult({ notFound: ["s1"] })),
 		);
 
@@ -220,13 +148,13 @@ describe("runGenreTagging → StageOutcome", () => {
 			{
 				songId: "s1",
 				failureCode: FAILURE_CODES.SOURCE_NOT_FOUND,
-				message: "No genre data found for track",
+				message: "No genre data found for the song's artist",
 			},
 		]);
 	});
 
 	it("converts batch-wide DB failure to per-candidate PROVIDER_TRANSIENT failures", async () => {
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.err({ message: "connection refused" }),
 		);
 
@@ -248,40 +176,26 @@ describe("runGenreTagging → StageOutcome", () => {
 	});
 
 	it("mixes succeeded and failed songs in the same outcome", async () => {
-		mockEnrichBatch.mockResolvedValue(
-			Result.ok(
-				makeBatchResult({
-					resultIds: ["s1"],
-					notFound: ["s2"],
-					errors: [["s3", "API rate limited"]],
-				}),
-			),
+		mockTagGenres.mockResolvedValue(
+			Result.ok(makeBatchResult({ resultIds: ["s1"], notFound: ["s2"] })),
 		);
 
-		const outcome = await runGenreTagging(
-			makeCtx(),
-			makeBatch(["s1", "s2", "s3"]),
-		);
+		const outcome = await runGenreTagging(makeCtx(), makeBatch(["s1", "s2"]));
 
 		expect(outcome.kind).toBe("attempted");
 		if (outcome.kind !== "attempted") throw new Error("unreachable");
 		expect(outcome.succeededSongIds).toEqual(["s1"]);
 		expect(outcome.failures).toEqual([
 			{
-				songId: "s3",
-				failureCode: FAILURE_CODES.PROVIDER_TRANSIENT,
-				message: "Genre tagging failed: API rate limited",
-			},
-			{
 				songId: "s2",
 				failureCode: FAILURE_CODES.SOURCE_NOT_FOUND,
-				message: "No genre data found for track",
+				message: "No genre data found for the song's artist",
 			},
 		]);
 	});
 
 	it("excludes already-cached songs from attemptedSongIds", async () => {
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.ok(makeBatchResult({ resultIds: ["s2"] })),
 		);
 
@@ -296,7 +210,7 @@ describe("runGenreTagging → StageOutcome", () => {
 	});
 
 	it("does not call resolveJobStageFailures or recordStageFailure directly", async () => {
-		mockEnrichBatch.mockResolvedValue(
+		mockTagGenres.mockResolvedValue(
 			Result.ok(makeBatchResult({ resultIds: ["s1"], notFound: ["s2"] })),
 		);
 
@@ -306,14 +220,14 @@ describe("runGenreTagging → StageOutcome", () => {
 		expect(recordStageFailure).not.toHaveBeenCalled();
 	});
 
-	it("throws when the genre provider call fails", async () => {
-		mockEnrichBatch.mockRejectedValue(new Error("Last.fm timeout"));
+	it("throws when the genre lookup fails", async () => {
+		mockTagGenres.mockRejectedValue(new Error("lookup database missing"));
 
 		// Throwing is the contract the orchestrator relies on: it wraps this runner
 		// in runStageWithAccounting, which catches the throw and expands it to
 		// per-candidate failure rows (covered by orchestrator.test.ts).
 		await expect(
 			runGenreTagging(makeCtx(), makeBatch(["s1", "s2"])),
-		).rejects.toThrow("Last.fm timeout");
+		).rejects.toThrow("lookup database missing");
 	});
 });

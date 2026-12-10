@@ -9,10 +9,7 @@ import {
 	type TrackInfo,
 } from "@/lib/domains/enrichment/audio-features/service";
 import { getModelBundleHash } from "@/lib/domains/enrichment/embeddings/versioning";
-import {
-	createGenreEnrichmentService,
-	type GenreEnrichmentInput,
-} from "@/lib/domains/enrichment/genre-tagging/service";
+import { tagGenres } from "@/lib/domains/enrichment/genre-tagging/service";
 import type { Playlist } from "@/lib/domains/library/playlists/queries";
 import {
 	getPlaylistSongs,
@@ -136,7 +133,6 @@ export async function loadTargetPlaylistProfiles(
 	const audioFeaturesService = createAudioFeaturesService(
 		createReccoBeatsService(),
 	);
-	const genreService = createGenreEnrichmentService();
 
 	const PROFILE_CONCURRENCY = 2;
 	const profileResults = await mapWithConcurrency(
@@ -166,15 +162,7 @@ export async function loadTargetPlaylistProfiles(
 				}));
 				await audioFeaturesService.backfillMissingFeatures(trackInfos);
 
-				const genreInputs: GenreEnrichmentInput[] = songsResult.value.map(
-					(s) => ({
-						songId: s.id,
-						artist: s.artists[0] ?? "Unknown",
-						trackName: s.name,
-						album: s.album_name ?? undefined,
-					}),
-				);
-				await genreService.enrichBatch(genreInputs);
+				await tagGenres(songIds);
 
 				// Re-read songs after enrichment for fresh genre data
 				const freshSongsResult = await getByIds(songIds);

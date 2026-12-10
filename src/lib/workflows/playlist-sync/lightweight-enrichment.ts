@@ -17,10 +17,7 @@ import {
 	createAudioFeaturesService,
 	type TrackInfo,
 } from "@/lib/domains/enrichment/audio-features/service";
-import {
-	createGenreEnrichmentService,
-	type GenreEnrichmentInput,
-} from "@/lib/domains/enrichment/genre-tagging/service";
+import { tagGenres } from "@/lib/domains/enrichment/genre-tagging/service";
 import { resolveVocalGenderForSongs } from "@/lib/domains/enrichment/vocal-gender/service";
 import {
 	getPlaylistSongs,
@@ -258,29 +255,23 @@ async function backfillGenres(
 		return { filled: 0, skipped: candidateSongs.length, failed: 0 };
 	}
 
-	const inputs: GenreEnrichmentInput[] = needsGenres.map((s) => ({
-		songId: s.id,
-		artist: s.artists[0] ?? "",
-		trackName: s.name,
-		album: s.album_name ?? undefined,
-	}));
+	const songIds = needsGenres.map((s) => s.id);
 
 	try {
-		const service = createGenreEnrichmentService();
-		const result = await service.enrichBatch(inputs);
+		const result = await tagGenres(songIds);
 		if (Result.isError(result)) {
-			return { filled: 0, skipped: 0, failed: inputs.length };
+			return { filled: 0, skipped: 0, failed: songIds.length };
 		}
 		return {
-			filled: result.value.stats.fetched + result.value.stats.cached,
+			filled: result.value.stats.tagged + result.value.stats.cached,
 			skipped:
 				candidateSongs.length -
 				needsGenres.length +
 				result.value.stats.notFound,
-			failed: result.value.stats.failed,
+			failed: 0,
 		};
 	} catch (err) {
 		console.warn("Genre backfill failed:", err);
-		return { filled: 0, skipped: 0, failed: inputs.length };
+		return { filled: 0, skipped: 0, failed: songIds.length };
 	}
 }

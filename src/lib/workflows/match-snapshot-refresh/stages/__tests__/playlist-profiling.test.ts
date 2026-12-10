@@ -35,7 +35,7 @@ vi.mock("@/lib/domains/enrichment/audio-features/service", () => ({
 }));
 
 vi.mock("@/lib/domains/enrichment/genre-tagging/service", () => ({
-	createGenreEnrichmentService: () => ({ enrichBatch: async () => undefined }),
+	tagGenres: async () => undefined,
 }));
 
 vi.mock("@/lib/integrations/reccobeats/service", () => ({

@@ -1,6 +1,5 @@
 import { Result } from "better-result";
-import type { GenreEnrichmentInput } from "@/lib/domains/enrichment/genre-tagging/service";
-import { createGenreEnrichmentService } from "@/lib/domains/enrichment/genre-tagging/service";
+import { tagGenres } from "@/lib/domains/enrichment/genre-tagging/service";
 import type { PipelineBatch } from "../batch";
 import { FAILURE_CODES } from "../failure-policy";
 import type { StageFailure, StageOutcome } from "../stage-outcomes";
@@ -33,66 +32,32 @@ export async function runGenreTagging(
 		return { kind: "skipped", stage: STAGE, candidateSongIds: batch.songIds };
 	}
 
-	const inputs: GenreEnrichmentInput[] = readiness.ready.map((id) => {
-		const song = batch.songs.find((s) => s.id === id);
-		if (!song) {
-			throw new Error(`Song ${id} present in readiness but missing from batch`);
-		}
-		return {
-			songId: song.id,
-			artist: song.artists[0] ?? "Unknown",
-			trackName: song.name,
-			album: song.album_name ?? undefined,
-		};
-	});
+	const tagResult = await tagGenres(readiness.ready);
 
-	const service = createGenreEnrichmentService();
-	const enrichResult = await service.enrichBatch(inputs);
-
-	if (Result.isError(enrichResult)) {
+	if (Result.isError(tagResult)) {
 		return {
 			kind: "attempted",
 			stage: STAGE,
 			candidateSongIds: batch.songIds,
 			attemptedSongIds: readiness.ready,
 			succeededSongIds: [],
-			failures: inputs.map((i) => ({
-				songId: i.songId,
+			failures: readiness.ready.map((songId) => ({
+				songId,
 				failureCode: FAILURE_CODES.PROVIDER_TRANSIENT,
-				message: `Genre tagging batch failed: ${enrichResult.error.message}`,
+				message: `Genre tagging batch failed: ${tagResult.error.message}`,
 			})),
 		};
 	}
 
-	const { errors, notFound, unavailable, results } = enrichResult.value;
-
-	const succeededSongIds = Array.from(results.keys());
-
-	const failures: StageFailure[] = [];
-
-	for (const [songId, errorMsg] of errors) {
-		failures.push({
-			songId,
-			failureCode: FAILURE_CODES.PROVIDER_TRANSIENT,
-			message: `Genre tagging failed: ${errorMsg}`,
-		});
-	}
-
-	for (const songId of notFound) {
-		failures.push({
+	const succeededSongIds = Array.from(tagResult.value.genres.keys());
+	const failures: StageFailure[] = Array.from(
+		tagResult.value.notFound,
+		(songId) => ({
 			songId,
 			failureCode: FAILURE_CODES.SOURCE_NOT_FOUND,
-			message: "No genre data found for track",
-		});
-	}
-
-	for (const songId of unavailable) {
-		failures.push({
-			songId,
-			failureCode: FAILURE_CODES.PROVIDER_UNAVAILABLE,
-			message: "Genre provider not configured",
-		});
-	}
+			message: "No genre data found for the song's artist",
+		}),
+	);
 
 	return {
 		kind: "attempted",
