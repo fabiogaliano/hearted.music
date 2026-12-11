@@ -1,11 +1,13 @@
 import { Result } from "better-result";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { getByIds, updateGenresBatch, lookupLocalGenres } = vi.hoisted(() => ({
-	getByIds: vi.fn(),
-	updateGenresBatch: vi.fn(),
-	lookupLocalGenres: vi.fn(),
-}));
+const { getByIds, updateGenresBatch, lookupLocalGenres, lookupDiscogsGenres } =
+	vi.hoisted(() => ({
+		getByIds: vi.fn(),
+		updateGenresBatch: vi.fn(),
+		lookupLocalGenres: vi.fn(),
+		lookupDiscogsGenres: vi.fn(),
+	}));
 
 vi.mock("@/lib/domains/library/songs/queries", () => ({
 	getByIds,
@@ -13,18 +15,21 @@ vi.mock("@/lib/domains/library/songs/queries", () => ({
 }));
 // bun:sqlite only exists in the worker runtime.
 vi.mock("../local-lookup", () => ({ lookupLocalGenres }));
+vi.mock("../discogs-lookup", () => ({ lookupDiscogsGenres }));
 
 import { tagGenres } from "../service";
 
 const song = (id: string, artistIds: string[], genres: string[] = []) => ({
 	id,
 	artist_ids: artistIds,
+	artists: artistIds.map((artistId) => `name of ${artistId}`),
 	genres,
 });
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	updateGenresBatch.mockResolvedValue(Result.ok(undefined));
+	lookupDiscogsGenres.mockResolvedValue(new Map());
 });
 
 describe("tagGenres", () => {
@@ -73,6 +78,41 @@ describe("tagGenres", () => {
 			tagged: 1,
 			notFound: 2,
 		});
+	});
+
+	it("asks Discogs by artist name only for songs MusicBrainz could not tag, and MusicBrainz wins when both know the artist", async () => {
+		getByIds.mockResolvedValue(
+			Result.ok([
+				song("in-musicbrainz", ["artist-a"]),
+				song("discogs-only", ["artist-b"]),
+				song("in-neither", ["artist-c"]),
+			]),
+		);
+		lookupLocalGenres.mockResolvedValue(new Map([["artist-a", ["grunge"]]]));
+		lookupDiscogsGenres.mockResolvedValue(
+			new Map([
+				["name of artist-a", ["disco"]],
+				["name of artist-b", ["hip-hop", "trap"]],
+			]),
+		);
+
+		const result = await tagGenres([
+			"in-musicbrainz",
+			"discogs-only",
+			"in-neither",
+		]);
+
+		expect(lookupDiscogsGenres).toHaveBeenCalledWith([
+			"name of artist-b",
+			"name of artist-c",
+		]);
+		expect(updateGenresBatch).toHaveBeenCalledWith([
+			{ songId: "in-musicbrainz", genres: ["grunge"] },
+			{ songId: "discogs-only", genres: ["hip-hop", "trap"] },
+		]);
+		expect(result).toBeOk();
+		if (!Result.isOk(result)) return;
+		expect(result.value.notFound).toEqual(new Set(["in-neither"]));
 	});
 
 	it("fails the batch when the genres cannot be saved, so the stage retries it", async () => {

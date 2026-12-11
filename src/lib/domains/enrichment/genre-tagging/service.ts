@@ -1,6 +1,8 @@
 /**
- * Genre tagging. A song takes the genres of its primary artist from the local
- * MusicBrainz lookup and stores them on song.genres.
+ * Genre tagging. A song takes the genres of its primary artist and stores them
+ * on song.genres. MusicBrainz is asked first because it matches on the Spotify
+ * artist id; Discogs, which can only match on the artist's name, fills in for
+ * artists MusicBrainz has no genres for.
  */
 
 import { Result } from "better-result";
@@ -9,6 +11,7 @@ import {
 	updateGenresBatch,
 } from "@/lib/domains/library/songs/queries";
 import type { DbError } from "@/lib/shared/errors/database";
+import { lookupDiscogsGenres } from "./discogs-lookup";
 import { lookupLocalGenres } from "./local-lookup";
 
 const MAX_GENRES = 3;
@@ -16,7 +19,7 @@ const MAX_GENRES = 3;
 export interface GenreBatchResult {
 	/** Genres per song, whether it already had them or was tagged just now. */
 	genres: Map<string, string[]>;
-	/** Songs whose primary artist the lookup has no genres for. */
+	/** Songs whose primary artist neither lookup has genres for. */
 	notFound: Set<string>;
 	stats: {
 		total: number;
@@ -43,15 +46,22 @@ export async function tagGenres(
 	}
 	const cached = genres.size;
 
-	const artistGenres = await lookupLocalGenres(
+	const byArtistId = await lookupLocalGenres(
 		untagged.flatMap((song) => song.artist_ids.slice(0, 1)),
+	);
+	const unmatched = untagged.filter(
+		(song) => !byArtistId.has(song.artist_ids[0] ?? ""),
+	);
+	const byArtistName = await lookupDiscogsGenres(
+		unmatched.flatMap((song) => song.artists.slice(0, 1)),
 	);
 
 	const updates: Array<{ songId: string; genres: string[] }> = [];
 	for (const song of untagged) {
-		const found = artistGenres
-			.get(song.artist_ids[0] ?? "")
-			?.slice(0, MAX_GENRES);
+		const found = (
+			byArtistId.get(song.artist_ids[0] ?? "") ??
+			byArtistName.get(song.artists[0] ?? "")
+		)?.slice(0, MAX_GENRES);
 		if (!found) continue;
 		updates.push({ songId: song.id, genres: found });
 		genres.set(song.id, found);
