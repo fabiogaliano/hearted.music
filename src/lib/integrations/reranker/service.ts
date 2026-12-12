@@ -73,6 +73,8 @@ const RerankResultSchema = z.object({
 	rerankedCount: z.number(),
 	/** Statistics about the reranking operation */
 	stats: RerankStatsSchema,
+	/** Raw scores the provider returned in this call, by document text */
+	freshScores: z.map(z.string(), z.number()),
 });
 type RerankResult = z.infer<typeof RerankResultSchema>;
 
@@ -98,13 +100,18 @@ export class RerankerService {
 	 *
 	 * @param query - The query text (e.g., playlist profile)
 	 * @param candidates - Candidates from stage-1 matching
-	 * @param options - Per-call overrides; never mutates shared service config
+	 * @param options - Per-call overrides; never mutates shared service config.
+	 *   `knownScores` holds raw scores already obtained for this query and
+	 *   instruction, by document text; those documents are not sent again.
 	 * @returns Reranked candidates with blended scores
 	 */
 	async rerank(
 		query: string,
 		candidates: MatchCandidate[],
-		options?: { instruction?: string },
+		options?: {
+			instruction?: string;
+			knownScores?: ReadonlyMap<string, number>;
+		},
 	): Promise<Result<RerankResult, RerankerServiceError>> {
 		// Per-call instruction wins over the service default when provided.
 		// This intentionally does NOT write back to this.config so concurrent or
@@ -136,57 +143,65 @@ export class RerankerService {
 		const toRerank = eligibleCandidates.slice(0, topN);
 		const notReranked = candidates.slice(topN);
 
-		// Extract documents for reranking
-		const documents = toRerank.map((c) => c.document);
+		const knownScores = options?.knownScores;
+		const documents = [
+			...new Set(
+				toRerank
+					.map((c) => c.document)
+					.filter((document) => !knownScores?.has(document)),
+			),
+		];
 
-		// Get ML provider
-		const providerResult = getMlProvider();
-		if (Result.isError(providerResult)) {
-			// Provider unavailable: graceful degradation - return original order.
-			// Logged because silent degradation previously hid a dead reranker.
-			console.warn(
-				`[reranker] ML provider unavailable — returning original order: ${providerResult.error.message}`,
-			);
-			return Result.ok(this.createSkippedResult(candidates));
-		}
+		const freshScores = new Map<string, number>();
+		if (documents.length > 0) {
+			const providerResult = getMlProvider();
+			if (Result.isError(providerResult)) {
+				// Provider unavailable: graceful degradation - return original order.
+				// Logged because silent degradation previously hid a dead reranker.
+				console.warn(
+					`[reranker] ML provider unavailable — returning original order: ${providerResult.error.message}`,
+				);
+				return Result.ok(this.createSkippedResult(candidates));
+			}
 
-		// Call provider reranker — thread config fields so they reach the model
-		const rerankResult = await providerResult.value.rerank(query, documents, {
-			instruction: effectiveInstruction,
-			model: this.config.model,
-		});
+			// Call provider reranker — thread config fields so they reach the model
+			const rerankResult = await providerResult.value.rerank(query, documents, {
+				instruction: effectiveInstruction,
+				model: this.config.model,
+			});
 
-		if (Result.isError(rerankResult)) {
-			// Graceful degradation: return original order — but never silently.
-			console.warn(
-				`[reranker] provider rerank failed — returning original order: ${rerankResult.error.message}`,
-			);
-			return Result.ok(this.createSkippedResult(candidates));
-		}
+			if (Result.isError(rerankResult)) {
+				// Graceful degradation: return original order — but never silently.
+				console.warn(
+					`[reranker] provider rerank failed — returning original order: ${rerankResult.error.message}`,
+				);
+				return Result.ok(this.createSkippedResult(candidates));
+			}
 
-		// Build score map from reranker results
-		const rerankScores = new Map<number, number>();
-		for (const score of rerankResult.value.scores) {
-			rerankScores.set(score.index, score.score);
+			for (const score of rerankResult.value.scores) {
+				const document = documents[score.index];
+				if (document !== undefined) freshScores.set(document, score.score);
+			}
 		}
 
 		// Apply blended scores to reranked candidates
-		const rerankedCandidates: MatchCandidate[] = toRerank.map(
-			(candidate, index) => {
-				const rerankScore = rerankScores.get(index) ?? 0.5;
-				const blendedScore = this.blendScores(candidate.score, rerankScore);
+		const rerankedCandidates: MatchCandidate[] = toRerank.map((candidate) => {
+			const rerankScore =
+				knownScores?.get(candidate.document) ??
+				freshScores.get(candidate.document) ??
+				0.5;
+			const blendedScore = this.blendScores(candidate.score, rerankScore);
 
-				return {
-					...candidate,
-					score: blendedScore,
-					metadata: {
-						...candidate.metadata,
-						rerank_score: rerankScore,
-						original_score: candidate.score,
-					},
-				};
-			},
-		);
+			return {
+				...candidate,
+				score: blendedScore,
+				metadata: {
+					...candidate.metadata,
+					rerank_score: rerankScore,
+					original_score: candidate.score,
+				},
+			};
+		});
 
 		// Combine reranked (sorted by blended score) + not reranked
 		const allCandidates = [
@@ -207,6 +222,7 @@ export class RerankerService {
 				rerankTopScore,
 				scoreShift: rerankTopScore - originalTopScore,
 			},
+			freshScores,
 		});
 	}
 
@@ -268,6 +284,7 @@ export class RerankerService {
 				rerankTopScore: 0,
 				scoreShift: 0,
 			},
+			freshScores: new Map(),
 		};
 	}
 
@@ -285,6 +302,7 @@ export class RerankerService {
 				rerankTopScore: topScore,
 				scoreShift: 0,
 			},
+			freshScores: new Map(),
 		};
 	}
 }

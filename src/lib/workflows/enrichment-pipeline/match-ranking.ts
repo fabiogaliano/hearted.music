@@ -244,7 +244,7 @@ export async function rankSongSuggestionLists(params: {
 	storedPairs: readonly StoredMatchPairForRanking[];
 	songs: readonly SongForRanking[];
 	playlists: readonly PlaylistForRanking[];
-	rerankerService: RerankerService;
+	rerankerService: Pick<RerankerService, "rerank">;
 	/** Optional checkpoint: if it returns true between iterations, ranking stops early. */
 	isSuperseded?: () => Promise<boolean>;
 }): Promise<RankedSuggestionLists[]> {
@@ -450,7 +450,7 @@ export async function rankPlaylistSuggestionLists(params: {
 	storedPairs: readonly StoredMatchPairForRanking[];
 	songs: readonly SongForRanking[];
 	playlists: readonly PlaylistForRanking[];
-	rerankerService: RerankerService;
+	rerankerService: Pick<RerankerService, "rerank">;
 	/** Optional checkpoint: if it returns true between iterations, ranking stops early. */
 	isSuperseded?: () => Promise<boolean>;
 }): Promise<RankedSuggestionLists[]> {
@@ -635,7 +635,7 @@ export async function rankMatchSuggestionLists(params: {
 	storedPairs: readonly StoredMatchPairForRanking[];
 	songs: readonly SongForRanking[];
 	playlists: readonly PlaylistForRanking[];
-	rerankerService: RerankerService;
+	rerankerService: Pick<RerankerService, "rerank">;
 	/** Optional checkpoint forwarded into per-orientation loops and checked between orientations. */
 	isSuperseded?: () => Promise<boolean>;
 }): Promise<RankMatchSuggestionListsResult> {

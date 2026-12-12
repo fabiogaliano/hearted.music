@@ -9,6 +9,7 @@ import { Result } from "better-result";
 import type { Json } from "@/lib/data/database.types";
 import { get as getSongAnalyses } from "@/lib/domains/enrichment/content-analysis/queries";
 import { flattenAnalysisText } from "@/lib/domains/enrichment/embeddings/analysis-text";
+import { withRerankScoreCache } from "@/lib/domains/taste/song-matching/rerank-score-cache";
 import type { MatchResult } from "@/lib/domains/taste/song-matching/types";
 import type { RerankerService } from "@/lib/integrations/reranker/service";
 import { log } from "@/lib/observability/logger";
@@ -108,7 +109,7 @@ export async function runOrientedRanking(params: {
 			playlists,
 			// If the provider is unavailable at call time, rankSongSuggestionLists
 			// and rankPlaylistSuggestionLists degrade to fused_fallback internally.
-			rerankerService,
+			rerankerService: withRerankScoreCache(rerankerService),
 			isSuperseded,
 		});
 

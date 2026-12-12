@@ -110,3 +110,52 @@ describe("RerankerService.rerank — instruction override", () => {
 		]);
 	});
 });
+
+describe("RerankerService.rerank — known scores", () => {
+	it("sends only documents without a known score and blends both kinds the same way", async () => {
+		const rerank = vi.fn(async (_query: string, documents: string[]) =>
+			Result.ok({
+				scores: documents.map((_, index) => ({ index, score: 0.2 })),
+				model: "mock-reranker",
+			}),
+		);
+		vi.mocked(getMlProvider).mockReturnValue(
+			Result.ok({ rerank } as unknown as MLProvider),
+		);
+
+		const result = await new RerankerService().rerank(
+			"query",
+			[
+				{ id: "known", score: 0.5, document: "doc known" },
+				{ id: "fresh", score: 0.5, document: "doc fresh" },
+			],
+			{ knownScores: new Map([["doc known", 0.8]]) },
+		);
+
+		expect(rerank.mock.calls.map((call) => call[1])).toEqual([["doc fresh"]]);
+		expect(result).toBeOk();
+		if (!Result.isOk(result)) return;
+		// blended = 0.7 * original + 0.3 * reranker
+		expect(result.value.candidates.map((c) => [c.id, c.score])).toEqual([
+			["known", 0.7 * 0.5 + 0.3 * 0.8],
+			["fresh", 0.7 * 0.5 + 0.3 * 0.2],
+		]);
+		expect(result.value.freshScores).toEqual(new Map([["doc fresh", 0.2]]));
+	});
+
+	it("does not need the provider when every score is known", async () => {
+		vi.mocked(getMlProvider).mockReturnValue(
+			Result.err(new Error("no provider")) as never,
+		);
+
+		const result = await new RerankerService().rerank(
+			"query",
+			[{ id: "known", score: 0.5, document: "doc known" }],
+			{ knownScores: new Map([["doc known", 0.8]]) },
+		);
+
+		expect(result).toBeOk();
+		if (!Result.isOk(result)) return;
+		expect(result.value.reranked).toBe(true);
+	});
+});

@@ -2693,6 +2693,24 @@ export type Database = {
 				};
 				Relationships: [];
 			};
+			rerank_score: {
+				Row: {
+					cache_key: string;
+					created_at: string;
+					score: number;
+				};
+				Insert: {
+					cache_key: string;
+					created_at?: string;
+					score: number;
+				};
+				Update: {
+					cache_key?: string;
+					created_at?: string;
+					score?: number;
+				};
+				Relationships: [];
+			};
 			session: {
 				Row: {
 					created_at: string;
