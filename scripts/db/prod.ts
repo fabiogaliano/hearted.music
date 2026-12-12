@@ -198,9 +198,14 @@ async function runRest(argv: string[]) {
 	const endpoint = `${url}/rest/v1/${target}${query ? `?${query}` : ""}`;
 
 	if (action === "count") {
-		const res = await fetch(`${endpoint}${query ? "&" : "?"}select=*`, {
-			method: "HEAD",
-			headers: { ...headers, Prefer: "count=exact", Range: "0-0" },
+		// GET with limit=0, not HEAD: PostgREST closes the connection after a
+		// HEAD and Kong can hand it to the app's next request, which then gets a
+		// 502 (docs/ops/kong-postgrest-keepalive-502.md).
+		const countQuery = new URLSearchParams(query);
+		countQuery.set("select", "*");
+		countQuery.set("limit", "0");
+		const res = await fetch(`${url}/rest/v1/${target}?${countQuery}`, {
+			headers: { ...headers, Prefer: "count=exact" },
 		});
 		const total = (res.headers.get("content-range") ?? "").split("/")[1];
 		console.error(`✓ count = ${total ?? `ERR ${res.status}`}`);
