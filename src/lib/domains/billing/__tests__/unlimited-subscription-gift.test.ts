@@ -25,7 +25,7 @@ type BillingRow = {
 	subscription_status: string | null;
 } | null;
 
-type RpcResult = { data: unknown; error: unknown };
+type RpcResult = { data: unknown; error: unknown; count?: number };
 
 function makeClient(opts: {
 	billing?: BillingRow;
@@ -37,9 +37,10 @@ function makeClient(opts: {
 		.fn()
 		.mockImplementation((name: string, args: Record<string, unknown>) => {
 			rpcCalls.push({ name, args });
-			return Promise.resolve(
+			const result = Promise.resolve(
 				opts.rpc ? opts.rpc(name) : { data: [], error: null },
 			);
+			return Object.assign(result, { limit: () => result });
 		});
 
 	const maybeSingle = vi.fn().mockResolvedValue({
@@ -77,7 +78,8 @@ describe("giftUnlimitedSubscriptionForAccount", () => {
 			},
 			rpc: (name) =>
 				name === "activate_unlimited_songs"
-					? { data: [{ song_id: "s1" }, { song_id: "s2" }], error: null }
+					? // One row because the call is limited; the header carries the total.
+						{ data: [{ song_id: "s1" }], count: 2, error: null }
 					: { data: null, error: null },
 		});
 

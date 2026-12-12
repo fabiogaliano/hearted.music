@@ -120,14 +120,21 @@ export async function giftUnlimitedSubscriptionForAccount(
 	});
 	if (activateError) return dbErr(activateError);
 
-	const { data: unlocked, error: unlockError } = await supabase.rpc(
-		"activate_unlimited_songs",
-		{
-			p_account_id: args.accountId,
-			p_granted_stripe_subscription_id: stripeSubscriptionId,
-			p_granted_subscription_period_end: subscriptionPeriodEnd,
-		},
-	);
+	// The RPC returns one row per unlocked song, but only their number is
+	// reported. Left unbounded, an account with 1000+ analyzed songs fills
+	// max_rows and the row-cap guard fails the call after the unlocks are
+	// already written, so the count is read from the header instead.
+	const { count: unlockedSongCount, error: unlockError } = await supabase
+		.rpc(
+			"activate_unlimited_songs",
+			{
+				p_account_id: args.accountId,
+				p_granted_stripe_subscription_id: stripeSubscriptionId,
+				p_granted_subscription_period_end: subscriptionPeriodEnd,
+			},
+			{ count: "exact" },
+		)
+		.limit(1);
 	if (unlockError) return dbErr(unlockError);
 
 	// Same downstream side effects as a real Stripe activation. Best-effort: the
@@ -152,6 +159,6 @@ export async function giftUnlimitedSubscriptionForAccount(
 		status: "gifted",
 		plan,
 		subscriptionPeriodEnd,
-		unlockedSongCount: Array.isArray(unlocked) ? unlocked.length : 0,
+		unlockedSongCount: unlockedSongCount ?? 0,
 	});
 }
