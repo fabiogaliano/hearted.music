@@ -95,3 +95,21 @@ describe("ReccoBeatsService retry behavior", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(3);
 	});
 });
+
+describe("ReccoBeatsService response validation", () => {
+	it("regression: accepts a loudness above 0 dB (nine very loud tracks were rejected and retried daily without ever getting audio features)", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn()
+				.mockResolvedValueOnce(mockResponse({ body: ID_LOOKUP_BODY }))
+				.mockResolvedValueOnce(
+					mockResponse({ body: { ...FEATURES_BODY, loudness: 3.243 } }),
+				),
+		);
+
+		const result = await new ReccoBeatsService().getAudioFeatures("sp-1");
+
+		expect(Result.isOk(result) && result.value?.loudness).toBe(3.243);
+	});
+});

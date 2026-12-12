@@ -26,8 +26,12 @@ const ReccoBeatsAudioFeaturesSchema = z.object({
 	instrumentalness: z.number().min(0).max(1),
 	/** Presence of audience in recording (0.0 to 1.0) */
 	liveness: z.number().min(0).max(1),
-	/** Overall loudness in dB (typically -60 to 0) */
-	loudness: z.number().min(-60).max(0),
+	/**
+	 * Overall loudness in dB, typically -60 to 0. No upper bound: heavily
+	 * compressed tracks measure above 0 (up to +3.2 seen), and rejecting them
+	 * made the song fail as "transient" on every retry.
+	 */
+	loudness: z.number().min(-60),
 	/** Presence of spoken words (0.0 to 1.0) */
 	speechiness: z.number().min(0).max(1),
 	/** Tempo in BPM */
